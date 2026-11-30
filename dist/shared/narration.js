@@ -1,0 +1,69 @@
+/** Shared narration contracts used by the extension and the browser overlay. */
+export const NARRATION_PLUGIN_ID = "narration";
+export const NARRATION_NAMESPACE = "pi-narration";
+export const NARRATION_METADATA_VERSION = 1;
+export const SESSION_UI_METADATA_CUSTOM_TYPE = "pi-web.session-ui-metadata";
+export const NARRATOR_STYLES = ["minimal", "descriptive", "insightful", "conversational", "custom"];
+export const NARRATOR_DEFAULTS = {
+    enabled: false,
+    minIntervalMs: 3_000,
+    style: "insightful",
+    inputTokenBudget: 4_096,
+    liveOutputTokens: 64,
+    retrospectiveEnabled: true,
+    retrospectiveOutputTokens: 256,
+};
+function clamp(value, fallback, min, max) {
+    if (value === undefined || !Number.isFinite(value))
+        return fallback;
+    return Math.min(max, Math.max(min, Math.round(value)));
+}
+function isStyle(value) {
+    return NARRATOR_STYLES.some((style) => style === value);
+}
+export function resolveNarratorConfig(value) {
+    const config = value ?? {};
+    const provider = config.model?.provider?.trim();
+    const modelId = config.model?.modelId?.trim();
+    return {
+        enabled: config.enabled === true,
+        ...(provider !== undefined && provider !== "" && modelId !== undefined && modelId !== ""
+            ? { provider, modelId }
+            : {}),
+        minIntervalMs: clamp(config.minIntervalMs, NARRATOR_DEFAULTS.minIntervalMs, 1_000, 60_000),
+        style: isStyle(config.style) ? config.style : NARRATOR_DEFAULTS.style,
+        customInstructions: (config.customInstructions ?? "").trim().slice(0, 2_000),
+        inputTokenBudget: clamp(config.inputTokenBudget, NARRATOR_DEFAULTS.inputTokenBudget, 256, 32_768),
+        liveOutputTokens: clamp(config.liveOutputTokens, NARRATOR_DEFAULTS.liveOutputTokens, 16, 512),
+        retrospectiveEnabled: config.retrospectiveEnabled !== false,
+        retrospectiveOutputTokens: clamp(config.retrospectiveOutputTokens, NARRATOR_DEFAULTS.retrospectiveOutputTokens, 64, 4_096),
+    };
+}
+export function narratorConfigured(config) {
+    return config.enabled && config.provider !== undefined && config.modelId !== undefined;
+}
+export const NARRATION_MAX_SUMMARY_LENGTH = 400;
+export const NARRATION_LIVE_MAX_WORDS = 24;
+/** Safe one-line text: control, bidi and zero-width formatting characters stripped. */
+export function cleanNarrationText(value, maxLength) {
+    const text = value
+        // eslint-disable-next-line no-control-regex -- strip C0/C1 controls, bidi overrides and zero-width characters.
+        .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu, " ")
+        .replace(/\s+/gu, " ")
+        .trim()
+        .replace(/^["'`]+|["'`]+$/gu, "")
+        .trim();
+    if (text === "")
+        return undefined;
+    const clipped = text.length <= maxLength ? text : `${text.slice(0, maxLength).replace(/[\s,;:.]+$/u, "")}…`;
+    return clipped === "" ? undefined : clipped;
+}
+/** Keep whole words; mark a word-cap truncation with an ellipsis. */
+export function clipWords(value, maxWords) {
+    if (value === undefined)
+        return undefined;
+    const words = value.split(" ").filter((word) => word !== "");
+    if (words.length <= maxWords)
+        return value;
+    return `${words.slice(0, maxWords).join(" ")}…`;
+}

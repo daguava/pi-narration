@@ -1,0 +1,62 @@
+{
+  "name": "@daguava/pi-narration",
+  "version": "0.1.0",
+  "description": "Live activity narration for Pi sessions: a Pi extension summarizes agent work with a dedicated small model, and a PI WEB plugin renders it as a docked overlay.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi-web-plugin",
+    "pi-web.dev-plugin"
+  ],
+  "pi": {
+    "extensions": [
+      "./dist/extension"
+    ]
+  },
+  "piWeb": {
+    "plugins": [
+      {
+        "id": "narration",
+        "browserRoot": "dist",
+        "module": "dist/browser/index.js"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "smoke": "node scripts/smoke-extension.mjs && node scripts/smoke-browser.mjs",
+    "prepublishOnly": "npm run build && npm run typecheck && npm run smoke"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.5.0 <2",
+    "@jmfederico/pi-web": ">=1.0.0 <2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "happy-dom": "^21.0.4",
+    "typescript": "^6.0.3"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "author": "daguava",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/daguava/pi-narration.git"
+  },
+  "homepage": "https://github.com/daguava/pi-narration#readme",
+  "bugs": {
+    "url": "https://github.com/daguava/pi-narration/issues"
+  }
+}

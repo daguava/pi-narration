@@ -1,0 +1,105 @@
+# Pi Narration
+
+Live activity narration for **PI WEB**. A Pi extension summarizes each agent's
+current work with a dedicated small model, and a PI WEB browser plugin renders
+those summaries in a docked overlay above the chat composer.
+
+![Narration rows docked above the PI WEB composer, with a main-session row and named subagent rows](docs/narration.png)
+
+Narration renders in PI WEB's chat view for local or configured remote machines.
+Terminal sessions load the extension but have no narration surface.
+
+## What it shows
+
+- One row per agent: name, one narration line, elapsed timer, and completion mark
+  (green check for success, muted cross for failure or cancellation).
+- The main-session row sits above the composer; the overlay reserves that space
+  and never covers the composer or the green activity indicator.
+- Active rows shimmer; completed rows show their last summary. Reduced-motion
+  preferences disable animation.
+- Rows remain visible in and out of quiet mode.
+
+## Subagent interaction
+
+When a session spawns tracked Pi subsessions, the overlay reads each child's own
+public session metadata and renders a named row beneath the parent. Children are
+matched through `parentSessionPath` and `agentSubsession`, so forks do not appear
+as subagents.
+
+Each child keeps its own status, timer, summary, and completion mark. Children
+are ordered by start time. A child's retrospective stays in the child's own view;
+the parent keeps the child's frozen live line until the parent finishes. Children
+are listed from the selected session's machine, so cross-machine child sessions
+don't appear in the parent's overlay.
+
+## Install
+
+```bash
+pi install npm:@daguava/pi-narration
+```
+
+Enable **Narration** in **Settings → PI WEB plugins**, then reload the PI WEB tab
+once. For a local checkout: `pi install /path/to/pi-narration`.
+
+## Configure
+
+Run `/narrator` in a PI WEB session:
+
+- `/narrator on` / `/narrator off` — enable or disable globally.
+- `/narrator model` — choose the dedicated summarization model.
+- `/narrator style` — `minimal`, `descriptive`, `insightful`,
+  `conversational`, `custom`; `custom` opens the instruction prompt.
+- `/narrator custom` — edit custom style instructions.
+- `/narrator interval` — seconds between summaries (minimum 1).
+- `/narrator status` — counters, latency, and last error.
+
+Settings live in `<pi-agent-dir>/narration/config.json` and apply without
+restarting a session. Narration stays off until a model is selected. The
+narration model is separate from the session's primary model.
+
+## How it works
+
+The Pi extension runs inside each session and builds a bounded digest of recent
+reasoning, assistant text, tool activity, and user requests. It sends that digest
+to the configured narration model, then publishes the result as public session
+metadata (`pi-web.session-ui-metadata`, never LLM context). One request is in
+flight per session, with a minimum interval, duplicate suppression, backoff, and
+abort-raced timeouts.
+
+The PI WEB plugin polls the host's same-origin session list, reads the selected
+session and its tracked children, and renders the rows. Polling backs off when
+rows are idle or the tab is hidden, keeps one request in flight with a timeout,
+and stops on session switches or plugin disposal. If PI WEB removes that API,
+the overlay stops updating until the plugin is adapted.
+
+## Privacy and limits
+
+- The narration model receives a bounded digest that includes reasoning, tool
+  arguments, tool results, and user requests. With a cloud provider that content
+  leaves the machine; prefer a local model and avoid sessions whose tool output
+  contains secrets.
+- Repeated metadata snapshots are deduplicated, oversized records are trimmed
+  under PI WEB's 16 KiB cap, and error text contains provider body text with
+  header lines removed.
+- Retrospectives run asynchronously after a turn settles and never delay the
+  final answer.
+- There is no separate diagnostics panel; `/narrator status` exposes counters,
+  latency, and the last error.
+
+## Requirements
+
+- PI WEB with browser plugin API v5 and public session metadata support.
+- Pi with extension event APIs (current 1.x).
+- A configured narration model with working provider credentials.
+
+## Development
+
+```bash
+npm ci
+npm run build        # TypeScript source -> dist/ (committed; CI verifies freshness)
+npm run typecheck
+npm run smoke        # fake-host extension test + happy-dom overlay test
+```
+
+`npm publish` runs the same build, typecheck, and smoke gate through
+`prepublishOnly`.
