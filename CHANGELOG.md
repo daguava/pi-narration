@@ -1,0 +1,43 @@
+# Changelog
+
+## 0.1.2 - 2026-11-30
+
+### Fixed
+
+- Long tool output keeps both its head and its outcome tail, so a verbose
+  startup log can no longer hide the final error or failure.
+- Live narration is told that later failures, retries, or course changes
+  supersede earlier successful starts.
+- Tool-start activity reads as `tool running`, making in-progress work explicit.
+
+### Tests
+
+- Added regression tests for head/tail clipping, outcome-tail retention,
+  oldest-only buffer trimming, prompt supersession, and an end-to-end fake-host
+  run proving the failure tail reaches the narration model.
+
+## 0.1.1 - 2026-11-30
+
+### Gallery and discovery
+
+- `pi.image` gallery preview.
+- Discovery tags for thinking traces, reasoning summaries, agent activity,
+  subagent narration, and agent monitoring.
+
+### Changed
+
+- Package description and README lead with “thinking traces and live activity”
+  language.
+
+## 0.1.0 - 2026-11-30
+
+### Initial release
+
+- Pi extension that summarizes thinking traces and live activity with a
+  dedicated narration model, without touching the session's primary model.
+- PI WEB browser plugin with a docked overlay, elapsed timers, completion marks,
+  subagent rows, and asynchronous retrospectives.
+- `/narrator` configuration for enablement, model, interval, style, custom
+  instructions, token budgets, and retrospectives.
+- Deduplicated public session metadata, bounded records, abort-raced requests,
+  duplicate suppression, and backoff.
