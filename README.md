@@ -45,7 +45,8 @@ once. For a local checkout: `pi install /path/to/pi-narration`.
 
 ## Configure
 
-Run `/narrator` in a PI WEB session:
+Run `/narrator` in a PI WEB session. On PI WEB builds that include the narration
+settings bridge, **Settings → Narration** edits the same plugin config file:
 
 - `/narrator on` / `/narrator off` — enable or disable globally.
 - `/narrator model` — choose the dedicated summarization model.
@@ -56,8 +57,9 @@ Run `/narrator` in a PI WEB session:
 - `/narrator status` — counters, latency, and last error.
 
 Settings live in `<pi-agent-dir>/narration/config.json` and apply without
-restarting a session. Narration stays off until a model is selected. The
-narration model is separate from the session's primary model.
+restarting a session; the settings bridge and `/narrator` write that same file.
+Narration stays off until a model is selected. The narration model is separate
+from the session's primary model.
 
 ## How it works
 
