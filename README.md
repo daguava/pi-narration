@@ -9,16 +9,6 @@ those summaries in a docked overlay above the chat composer.
 Narration renders in PI WEB's chat view for local or configured remote machines.
 Terminal sessions load the extension but have no narration surface.
 
-## What it shows
-
-- One row per agent: name, one narration line, elapsed timer, and completion mark
-  (green check for success, muted cross for failure or cancellation).
-- The main-session row sits above the composer; the overlay reserves that space
-  and never covers the composer or the green activity indicator.
-- Active rows shimmer; completed rows show their last summary. Reduced-motion
-  preferences disable animation.
-- Rows remain visible in and out of quiet mode.
-
 ## Subagent interaction
 
 When a session spawns tracked Pi subsessions, the overlay reads each child's own
@@ -31,6 +21,18 @@ are ordered by start time. A child's retrospective stays in the child's own view
 the parent keeps the child's frozen live line until the parent finishes. Children
 are listed from the selected session's machine, so cross-machine child sessions
 don't appear in the parent's overlay.
+
+![The same overlay with a main-session row and two tracked subagent rows beneath it](docs/narration-subagents.png)
+
+## What it shows
+
+- One row per agent: name, one narration line, elapsed timer, and completion mark
+  (green check for success, muted cross for failure or cancellation).
+- The main-session row sits above the composer; the overlay reserves that space
+  and never covers the composer or the green activity indicator.
+- Active rows shimmer; completed rows show their last summary. Reduced-motion
+  preferences disable animation.
+- Rows remain visible in and out of quiet mode.
 
 ## Install
 
