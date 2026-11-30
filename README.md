@@ -1,8 +1,10 @@
 # Pi Narration
 
-Live activity narration for **PI WEB**. A Pi extension summarizes each agent's
-current work with a dedicated small model, and a PI WEB browser plugin renders
-those summaries in a docked overlay above the chat composer.
+Pi Narration summarizes agent **thinking traces and live activity** into one-line
+narration for **PI WEB**. A Pi extension turns reasoning and tool activity into
+reasoning summaries with a dedicated small model, and a PI WEB browser plugin
+renders those thinking-trace summaries in a docked overlay above the chat
+composer. It also covers subagent activity, elapsed timers, and retrospectives.
 
 ![Narration rows docked above the PI WEB composer, with a main-session row and named subagent rows](docs/narration.png)
 

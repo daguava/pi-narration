@@ -1,15 +1,30 @@
 {
   "name": "@daguava/pi-narration",
-  "version": "0.1.0",
-  "description": "Live activity narration for Pi sessions: a Pi extension summarizes agent work with a dedicated small model, and a PI WEB plugin renders it as a docked overlay.",
+  "version": "0.1.1",
+  "description": "Summarizes agent thinking traces and live activity into one-line narration for Pi and PI WEB: reasoning summaries, subagent activity, timers, and retrospectives.",
   "type": "module",
   "license": "MIT",
   "keywords": [
     "pi-package",
     "pi-web-plugin",
-    "pi-web.dev-plugin"
+    "pi-web.dev-plugin",
+    "thinking-traces",
+    "thinking-trace-summary",
+    "reasoning-summary",
+    "reasoning-traces",
+    "thinking-summary",
+    "agent-thinking",
+    "agent-activity",
+    "activity-summary",
+    "live-activity",
+    "live-narration",
+    "agent-narration",
+    "subagent-narration",
+    "trace-summarization",
+    "agent-monitoring"
   ],
   "pi": {
+    "image": "https://raw.githubusercontent.com/daguava/pi-narration/main/docs/narration.png",
     "extensions": [
       "./dist/extension"
     ]
