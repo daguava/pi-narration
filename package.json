@@ -1,6 +1,6 @@
 {
   "name": "@daguava/pi-narration",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Summarizes agent thinking traces and live activity into one-line narration for Pi and PI WEB: reasoning summaries, subagent activity, timers, and retrospectives.",
   "type": "module",
   "license": "MIT",
@@ -42,7 +42,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "node scripts/smoke-extension.mjs && node scripts/smoke-browser.mjs",
-    "prepublishOnly": "npm run build && npm run typecheck && npm run smoke"
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "prepublishOnly": "npm run build && npm run typecheck && npm run test && npm run smoke"
   },
   "publishConfig": {
     "access": "public"

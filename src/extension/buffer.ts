@@ -1,4 +1,4 @@
-import type { ResolvedNarratorConfig } from "../shared/narration.js";
+import { clipHeadTail, type ResolvedNarratorConfig } from "../shared/narration.js";
 
 const CHARS_PER_TOKEN = 3.5;
 const MAX_BREADCRUMBS = 6;
@@ -23,7 +23,7 @@ const KIND_LABEL: Record<EntryKind, string> = {
   steering: "user steering",
   reasoning: "reasoning",
   text: "assistant",
-  toolStart: "tool started",
+  toolStart: "tool running",
   toolEnd: "tool finished",
   subagent: "subagent",
   status: "status",
@@ -112,7 +112,8 @@ export class NarrationBuffer {
 
   appendToolEnd(name: string, result: string, status: "ok" | "error", at: number): void {
     const detail = result === "" ? `${name} (${status})` : `${name} (${status}): ${result}`;
-    this.append({ kind: "toolEnd", text: clip(detail, CLIPS.toolResult), at });
+    // Keep the tail: long tool output often puts the failure or final status there.
+    this.append({ kind: "toolEnd", text: clipHeadTail(detail, CLIPS.toolResult), at });
   }
 
   appendSubagent(text: string, at: number): void {

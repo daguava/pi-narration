@@ -4,7 +4,7 @@ import { loadNarratorConfig, narrationConfigPath } from "./config.js";
 import { NarrationBuffer } from "./buffer.js";
 import { RETRO_SYSTEM_PROMPT, liveSystemPrompt, liveUserMessage, retrospectiveUserMessage } from "./prompts.js";
 import { generateNarrationText } from "./summarize.js";
-import { NARRATION_LIVE_MAX_WORDS, NARRATION_MAX_SUMMARY_LENGTH, NARRATION_METADATA_VERSION, NARRATION_NAMESPACE, NARRATOR_STYLES, SESSION_UI_METADATA_CUSTOM_TYPE, cleanNarrationText, clipWords, narratorConfigured, resolveNarratorConfig, } from "../shared/narration.js";
+import { NARRATION_LIVE_MAX_WORDS, NARRATION_MAX_SUMMARY_LENGTH, NARRATION_METADATA_VERSION, NARRATION_NAMESPACE, NARRATOR_STYLES, SESSION_UI_METADATA_CUSTOM_TYPE, cleanNarrationText, clipHeadTail, clipWords, narratorConfigured, resolveNarratorConfig, } from "../shared/narration.js";
 const TICK_MS = 1_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const BACKOFF_INITIAL_MS = 5_000;
@@ -59,19 +59,33 @@ function valueText(value, limit) {
 }
 function toolResultText(result, limit) {
     const content = isRecord(result) ? result["content"] : undefined;
+    let text;
     if (Array.isArray(content)) {
         const parts = [];
         for (const part of content) {
             if (getString(part, "type") === "text") {
-                const text = getString(part, "text");
-                if (text !== undefined)
-                    parts.push(text);
+                const value = getString(part, "text");
+                if (value !== undefined)
+                    parts.push(value);
             }
         }
         if (parts.length > 0)
-            return parts.join(" ").slice(0, limit);
+            text = parts.join(" ");
     }
-    return valueText(result, limit);
+    if (text === undefined) {
+        if (typeof result === "string")
+            text = result;
+        else {
+            try {
+                text = JSON.stringify(result) ?? "";
+            }
+            catch {
+                text = String(result);
+            }
+        }
+    }
+    // Preserve the outcome tail: startup noise at the head often hides the final error.
+    return clipHeadTail(text, limit);
 }
 function normalize(value) {
     return value.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();

@@ -130,6 +130,20 @@ export function cleanNarrationText(value: string, maxLength: number): string | u
   return clipped === "" ? undefined : clipped;
 }
 
+/**
+ * Keep both ends of a long text, biased toward the tail where tool outcomes and
+ * errors usually appear. The marker makes the omission explicit to the model.
+ */
+export function clipHeadTail(value: string, maxLength: number, headRatio = 0.3): string {
+  if (value.length <= maxLength) return value;
+  const marker = " … ";
+  if (maxLength <= marker.length + 2) return value.slice(-maxLength);
+  const content = maxLength - marker.length;
+  const headLength = Math.max(1, Math.floor(content * Math.min(0.8, Math.max(0.1, headRatio))));
+  const tailLength = Math.max(1, content - headLength);
+  return `${value.slice(0, headLength).trimEnd()}${marker}${value.slice(-tailLength).trimStart()}`;
+}
+
 /** Keep whole words; mark a word-cap truncation with an ellipsis. */
 export function clipWords(value: string | undefined, maxWords: number): string | undefined {
   if (value === undefined) return undefined;

@@ -70,7 +70,9 @@ reasoning, assistant text, tool activity, and user requests. It sends that diges
 to the configured narration model, then publishes the result as public session
 metadata (`pi-web.session-ui-metadata`, never LLM context). One request is in
 flight per session, with a minimum interval, duplicate suppression, backoff, and
-abort-raced timeouts.
+abort-raced timeouts. Long tool output keeps both its head and its outcome tail,
+and the prompt tells the model that later failures or retries supersede earlier
+successful starts.
 
 The PI WEB plugin polls the host's same-origin session list, reads the selected
 session and its tracked children, and renders the rows. Polling backs off when
