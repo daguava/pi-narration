@@ -19,6 +19,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Use a trusted-publishing-aware npm
+        run: |
+          npm install -g npm@latest
+          npm config set registry https://registry.npmjs.org/
+
       - name: Check whether this version is already published
         id: check
         run: |
@@ -40,4 +45,4 @@ jobs:
 
       - name: Publish to npm
         if: steps.check.outputs.skip != 'true'
-        run: npm publish --provenance --access public
+        run: npm publish
