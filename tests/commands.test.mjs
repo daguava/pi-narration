@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("/narration is primary, /narrator aliases it, and bare opens every setting", async () => {
+test("/narration is the only command and bare opens every setting", async () => {
   const agentDir = await mkdtemp(join(tmpdir(), "narration-command-"));
   process.env.PI_CODING_AGENT_DIR = agentDir;
 
@@ -20,7 +20,7 @@ test("/narration is primary, /narrator aliases it, and bare opens every setting"
 
   const primary = commands.get("narration");
   assert.ok(primary, "registers /narration");
-  assert.equal(commands.get("narrator"), primary, "/narrator uses the same command definition");
+  assert.equal(commands.has("narrator"), false, "no compatibility alias is registered");
   assert.match(primary.description, /budget/u);
 
   let seen;

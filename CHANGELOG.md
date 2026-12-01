@@ -2,10 +2,20 @@
 
 ## 0.1.3 - 2026-12-01
 
+### Added
+
+- Stale-success guard: an unhandled failure triggers one latest-only model retry
+  when the next summary repeats an earlier success; a bounded deterministic
+  fallback is used if the retry still repeats it.
+- Throttled `tool_execution_update` progress enters the activity digest, so
+  long-running commands no longer sit on an old state.
+- Credential redaction for API keys, bearer tokens, private keys, URL passwords,
+  JWTs, and secret assignments before activity reaches the narration provider.
+
 ### Changed
 
-- `/narration` is now the primary command; `/narrator` remains a compatibility
-  alias. This avoids collisions with host-native narrator commands.
+- The extension command is now `/narration`, avoiding collisions with
+  host-native narrator commands.
 - Bare `/narration` exposes the complete portable settings menu: enablement,
   model, style, custom instructions, interval, input budget, live summary tokens,
   retrospectives, retrospective tokens, and status.
@@ -23,7 +33,8 @@
 ### Tests
 
 - Added regression tests for head/tail clipping, outcome-tail retention,
-  oldest-only buffer trimming, prompt supersession, and an end-to-end fake-host
+  oldest-only buffer trimming, prompt supersession, stale-success retry, tool
+  progress, secret redaction, command registration, and an end-to-end fake-host
   run proving the failure tail reaches the narration model.
 
 ## 0.1.1 - 2026-11-30

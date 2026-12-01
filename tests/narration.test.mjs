@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clipHeadTail } from "../dist/shared/narration.js";
+import { clipHeadTail, redactSecrets } from "../dist/shared/narration.js";
 import { NarrationBuffer } from "../dist/extension/buffer.js";
-import { LIVE_SYSTEM_PROMPT } from "../dist/extension/prompts.js";
+import { LIVE_SYSTEM_PROMPT, liveUserMessage } from "../dist/extension/prompts.js";
 
 test("clipHeadTail keeps both the beginning and the outcome tail", () => {
   const value = `STARTUP-LOG ${"middle ".repeat(1_000)}FATAL listener missing`;
@@ -41,4 +41,28 @@ test("buffer trimming drops oldest entries, never the newest", () => {
 test("live prompt tells the model later activity supersedes earlier success", () => {
   assert.match(LIVE_SYSTEM_PROMPT, /final activity entries are the newest/u);
   assert.match(LIVE_SYSTEM_PROMPT, /supersedes an earlier successful start/u);
+});
+
+test("redactSecrets removes credential shapes without touching ordinary text", () => {
+  const input = [
+    "api_key=sk-live-secret-12345678",
+    "Authorization: Bearer abcdefghijklmnop",
+    "https://user:password@example.test/path",
+    "AKIAABCDEFGHIJKLMNOP",
+    "ghp_abcdefghijklmnop",
+    "password: hunter2",
+    "ordinary narration text stays",
+  ].join("\n");
+  const output = redactSecrets(input);
+  for (const secret of ["sk-live-secret-12345678", "abcdefghijklmnop", "password@example", "AKIAABCDEFGHIJKLMNOP", "ghp_abcdefghijklmnop", "hunter2"]) {
+    assert.ok(!output.includes(secret), `removes ${secret}`);
+  }
+  assert.match(output, /ordinary narration text stays/u);
+});
+
+test("liveUserMessage redacts activity before it reaches the provider", () => {
+  const message = liveUserMessage({ digest: "tool output token=super-secret-value", userRequest: "use sk-live-secret-12345678" });
+  assert.ok(!message.includes("super-secret-value"));
+  assert.ok(!message.includes("sk-live-secret-12345678"));
+  assert.match(message, /\[redacted\]/u);
 });

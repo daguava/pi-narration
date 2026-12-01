@@ -12,6 +12,7 @@ const KIND_LABEL = {
     reasoning: "reasoning",
     text: "assistant",
     toolStart: "tool running",
+    toolProgress: "tool progress",
     toolEnd: "tool finished",
     subagent: "subagent",
     status: "status",
@@ -53,6 +54,10 @@ export class NarrationBuffer {
     digest() {
         return this.entries.map((entry) => this.describe(entry)).join("\n");
     }
+    /** Latest entries only, for a freshness retry that must not repeat stale context. */
+    recentDigest(maxEntries = 8) {
+        return this.entries.slice(-maxEntries).map((entry) => this.describe(entry)).join("\n");
+    }
     inputHash() {
         let hash = 0x811c9dc5;
         const digest = this.digest();
@@ -82,6 +87,10 @@ export class NarrationBuffer {
     appendToolStart(name, args, at) {
         const detail = args === "" ? name : `${name}: ${args}`;
         this.append({ kind: "toolStart", text: clip(detail, CLIPS.toolArgs), at });
+    }
+    appendToolProgress(name, text, at) {
+        const detail = text === "" ? `${name}: working` : `${name}: ${text}`;
+        this.append({ kind: "toolProgress", text: clipHeadTail(detail, CLIPS.toolResult), at });
     }
     appendToolEnd(name, result, status, at) {
         const detail = result === "" ? `${name} (${status})` : `${name} (${status}): ${result}`;

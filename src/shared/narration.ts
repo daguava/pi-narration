@@ -130,6 +130,22 @@ export function cleanNarrationText(value: string, maxLength: number): string | u
   return clipped === "" ? undefined : clipped;
 }
 
+/** Remove credential-shaped values before activity reaches a narration provider. */
+export function redactSecrets(value: string): string {
+  return value
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gu, "[redacted private key]")
+    .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}\b/gu, "[redacted]")
+    .replace(/\b(?:ghp|gho|ghs|ghu)_[A-Za-z0-9]{8,}\b/gu, "[redacted]")
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/gu, "[redacted]")
+    .replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/gu, "[redacted]")
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/gu, "[redacted]")
+    .replace(/\bxox[baprs]-[A-Za-z0-9-]{8,}\b/gu, "[redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/gu, "[redacted]")
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/giu, "$1 [redacted]")
+    .replace(/\b(api[-_]?key|access[-_]?token|auth[-_]?token|token|secret|password|passwd)\b(\s*[:=]\s*)(["']?)([^\s"',;}]+)\3/giu, "$1$2$3[redacted]$3")
+    .replace(/\b(https?:\/\/)([^/\s:@]+):([^/\s@]+)@/giu, "$1$2:[redacted]@");
+}
+
 /**
  * Keep both ends of a long text, biased toward the tail where tool outcomes and
  * errors usually appear. The marker makes the omission explicit to the model.

@@ -4,7 +4,7 @@ const CHARS_PER_TOKEN = 3.5;
 const MAX_BREADCRUMBS = 6;
 const CLIPS = { reasoning: 1_200, text: 800, toolArgs: 800, toolResult: 1_500, user: 1_200, status: 400 };
 
-type EntryKind = "user" | "steering" | "reasoning" | "text" | "toolStart" | "toolEnd" | "subagent" | "status";
+type EntryKind = "user" | "steering" | "reasoning" | "text" | "toolStart" | "toolProgress" | "toolEnd" | "subagent" | "status";
 
 interface Entry {
   kind: EntryKind;
@@ -24,6 +24,7 @@ const KIND_LABEL: Record<EntryKind, string> = {
   reasoning: "reasoning",
   text: "assistant",
   toolStart: "tool running",
+  toolProgress: "tool progress",
   toolEnd: "tool finished",
   subagent: "subagent",
   status: "status",
@@ -74,6 +75,11 @@ export class NarrationBuffer {
     return this.entries.map((entry) => this.describe(entry)).join("\n");
   }
 
+  /** Latest entries only, for a freshness retry that must not repeat stale context. */
+  recentDigest(maxEntries = 8): string {
+    return this.entries.slice(-maxEntries).map((entry) => this.describe(entry)).join("\n");
+  }
+
   inputHash(): number {
     let hash = 0x811c9dc5;
     const digest = this.digest();
@@ -108,6 +114,11 @@ export class NarrationBuffer {
   appendToolStart(name: string, args: string, at: number): void {
     const detail = args === "" ? name : `${name}: ${args}`;
     this.append({ kind: "toolStart", text: clip(detail, CLIPS.toolArgs), at });
+  }
+
+  appendToolProgress(name: string, text: string, at: number): void {
+    const detail = text === "" ? `${name}: working` : `${name}: ${text}`;
+    this.append({ kind: "toolProgress", text: clipHeadTail(detail, CLIPS.toolResult), at });
   }
 
   appendToolEnd(name: string, result: string, status: "ok" | "error", at: number): void {

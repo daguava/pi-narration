@@ -2,13 +2,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { loadNarratorConfig, narrationConfigPath } from "./config.js";
 import { NarrationBuffer } from "./buffer.js";
-import { RETRO_SYSTEM_PROMPT, liveSystemPrompt, liveUserMessage, retrospectiveUserMessage } from "./prompts.js";
+import { RETRO_SYSTEM_PROMPT, STALE_SUCCESS_RETRY_PROMPT, liveSystemPrompt, liveUserMessage, retrospectiveUserMessage } from "./prompts.js";
 import { generateNarrationText } from "./summarize.js";
-import { NARRATION_LIVE_MAX_WORDS, NARRATION_MAX_SUMMARY_LENGTH, NARRATION_METADATA_VERSION, NARRATION_NAMESPACE, NARRATOR_STYLES, SESSION_UI_METADATA_CUSTOM_TYPE, cleanNarrationText, clipHeadTail, clipWords, narratorConfigured, resolveNarratorConfig, } from "../shared/narration.js";
+import { NARRATION_LIVE_MAX_WORDS, NARRATION_MAX_SUMMARY_LENGTH, NARRATION_METADATA_VERSION, NARRATION_NAMESPACE, NARRATOR_STYLES, SESSION_UI_METADATA_CUSTOM_TYPE, cleanNarrationText, clipHeadTail, clipWords, narratorConfigured, redactSecrets, resolveNarratorConfig, } from "../shared/narration.js";
 const TICK_MS = 1_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const BACKOFF_INITIAL_MS = 5_000;
 const BACKOFF_MAX_MS = 60_000;
+const TOOL_PROGRESS_MIN_MS = 2_000;
 const MAX_RECORD_BYTES = 15_000;
 const RECORD_RETRO_STEPS = [4_000, 2_000, 1_000, 0];
 function isRecord(value) {
@@ -113,6 +114,11 @@ function duplicate(previous, next) {
     if (left === "" || right === "")
         return false;
     return left === right || jaccard(left, right) >= 0.85;
+}
+/** A success-shaped line is suspicious after an unhandled failure. */
+function looksLikeStaleSuccess(summary) {
+    return /\b(started|running|success(?:fully)?|ready|listening|launched|startup)\b/iu.test(summary)
+        && !/\b(fail|error|retry|investigat|debug|troubleshoot|stopped|crashed)\b/iu.test(summary);
 }
 function errorBody(message) {
     const lines = message.split(/\r?\n/u);
@@ -235,6 +241,10 @@ export default function narrationExtension(pi) {
         state.lastSummarizedHash = undefined;
         state.consecutiveFailures = 0;
         state.backoffUntil = 0;
+        state.failureSeq = 0;
+        state.handledFailureSeq = 0;
+        state.lastFailureLabel = undefined;
+        state.toolProgressAt.clear();
         state.dirty = false;
         state.buffer.reset(state.startedAt, config.inputTokenBudget);
         state.buffer.appendUser(userRequest, state.startedAt);
@@ -254,6 +264,8 @@ export default function narrationExtension(pi) {
     const failExecution = (reason) => {
         if (state === undefined)
             return;
+        state.failureSeq += 1;
+        state.lastFailureLabel = "assistant response failed";
         state.status = "failed";
         state.completedAt = state.completedAt ?? Date.now();
         state.buffer.appendStatus(`error: ${boundedError(reason)}`, Date.now());
@@ -277,6 +289,7 @@ export default function narrationExtension(pi) {
         const executionId = current.executionId;
         const hash = current.buffer.inputHash();
         const started = Date.now();
+        const requestFailureSeq = current.failureSeq;
         try {
             const outcome = await generateNarrationText(ctx.modelRegistry, ref, {
                 systemPrompt: liveSystemPrompt(config),
@@ -297,17 +310,50 @@ export default function narrationExtension(pi) {
             current.consecutiveFailures = 0;
             current.backoffUntil = 0;
             current.lastSummarizedHash = hash;
-            const summary = clipWords(cleanNarrationText(outcome.text, NARRATION_MAX_SUMMARY_LENGTH), NARRATION_LIVE_MAX_WORDS);
-            if (summary === undefined) {
+            const normalized = clipWords(cleanNarrationText(redactSecrets(outcome.text), NARRATION_MAX_SUMMARY_LENGTH), NARRATION_LIVE_MAX_WORDS);
+            if (normalized === undefined) {
                 metrics.failed += 1;
                 metrics.lastError = "Narration model returned no usable text";
                 publish();
                 return;
             }
-            if (duplicate(current.summary, summary) || current.buffer.breadcrumbsList().some((breadcrumb) => duplicate(breadcrumb, summary))) {
+            let summary = normalized;
+            const isDuplicate = duplicate(current.summary, summary) || current.buffer.breadcrumbsList().some((breadcrumb) => duplicate(breadcrumb, summary));
+            const staleRisk = current.failureSeq > current.handledFailureSeq && (isDuplicate || looksLikeStaleSuccess(summary));
+            if (staleRisk) {
+                // One deterministic retry with only the latest activity and no previous-summary anchor.
+                const retryFailureSeq = current.failureSeq;
+                const retryHash = current.buffer.inputHash();
+                const retryOutcome = await generateNarrationText(ctx.modelRegistry, ref, {
+                    systemPrompt: `${liveSystemPrompt(config)}\n\n${STALE_SUCCESS_RETRY_PROMPT}`,
+                    userMessage: liveUserMessage({
+                        digest: current.buffer.recentDigest(),
+                        ...(current.lastUserRequest === undefined ? {} : { userRequest: current.lastUserRequest }),
+                    }),
+                    maxTokens: config.liveOutputTokens,
+                    timeoutMs: REQUEST_TIMEOUT_MS,
+                    signal: controller.signal,
+                });
+                if (current.executionId !== executionId || state !== current)
+                    return;
+                metrics.lastLatencyMs = Date.now() - started;
+                current.lastSummarizedHash = retryHash;
+                const retrySummary = clipWords(cleanNarrationText(redactSecrets(retryOutcome.text), NARRATION_MAX_SUMMARY_LENGTH), NARRATION_LIVE_MAX_WORDS);
+                const retryDuplicate = retrySummary !== undefined
+                    && (duplicate(current.summary, retrySummary) || current.buffer.breadcrumbsList().some((breadcrumb) => duplicate(breadcrumb, retrySummary)));
+                summary = retrySummary !== undefined && !retryDuplicate && !looksLikeStaleSuccess(retrySummary)
+                    ? retrySummary
+                    : clipWords(cleanNarrationText(`${current.lastFailureLabel ?? "A failure"} — reviewing the failure.`, NARRATION_MAX_SUMMARY_LENGTH), NARRATION_LIVE_MAX_WORDS)
+                        ?? "A failure interrupted the latest step.";
+                current.handledFailureSeq = retryFailureSeq;
+            }
+            else if (isDuplicate) {
                 metrics.suppressedDuplicates += 1;
                 publish();
                 return;
+            }
+            else {
+                current.handledFailureSeq = requestFailureSeq;
             }
             current.summary = summary;
             current.summaryAt = Date.now();
@@ -351,7 +397,7 @@ export default function narrationExtension(pi) {
             });
             if (current.executionId !== executionId || state !== current)
                 return;
-            const text = cleanNarrationText(outcome.text, 4_000);
+            const text = cleanNarrationText(redactSecrets(outcome.text), 4_000);
             if (text === undefined) {
                 current.retrospectiveState = "failed";
                 publish();
@@ -441,6 +487,10 @@ export default function narrationExtension(pi) {
             consecutiveFailures: 0,
             backoffUntil: 0,
             disabledPublished: false,
+            failureSeq: 0,
+            handledFailureSeq: 0,
+            lastFailureLabel: undefined,
+            toolProgressAt: new Map(),
         };
         if (ticker === undefined) {
             ticker = setInterval(() => { void tick(); }, TICK_MS);
@@ -520,10 +570,36 @@ export default function narrationExtension(pi) {
         }
         state.dirty = true;
     });
+    pi.on("tool_execution_update", (event) => {
+        if (state === undefined)
+            return;
+        state.awaitingTurnPrompt = false;
+        const now = Date.now();
+        const last = state.toolProgressAt.get(event.toolCallId) ?? 0;
+        if (now - last < TOOL_PROGRESS_MIN_MS)
+            return;
+        const text = toolResultText(event.partialResult, 900);
+        if (text === "")
+            return;
+        state.toolProgressAt.set(event.toolCallId, now);
+        while (state.toolProgressAt.size > 32) {
+            const oldest = state.toolProgressAt.keys().next().value;
+            if (oldest === undefined)
+                break;
+            state.toolProgressAt.delete(oldest);
+        }
+        state.buffer.appendToolProgress(event.toolName, text, now);
+        state.dirty = true;
+    });
     pi.on("tool_execution_end", (event) => {
         if (state === undefined)
             return;
+        state.toolProgressAt.delete(event.toolCallId);
         state.buffer.appendToolEnd(event.toolName, toolResultText(event.result, 1_500), event.isError ? "error" : "ok", Date.now());
+        if (event.isError) {
+            state.failureSeq += 1;
+            state.lastFailureLabel = `${event.toolName} failed`;
+        }
         state.dirty = true;
     });
     pi.on("message_end", (event) => {
@@ -715,10 +791,8 @@ export default function narrationExtension(pi) {
                         await show(statusText());
                 }
             }
-            await show("Usage: /narration [on|off|status|model|style|custom|interval|budget|tokens|retrospective|retro-tokens] (alias: /narrator)");
+            await show("Usage: /narration [on|off|status|model|style|custom|interval|budget|tokens|retrospective|retro-tokens]");
         },
     };
     pi.registerCommand("narration", narrationCommand);
-    // Compatibility alias: hosts with a native narrator command do not forward it to extensions.
-    pi.registerCommand("narrator", narrationCommand);
 }

@@ -48,7 +48,7 @@ once. For a local checkout: `pi install /path/to/pi-narration`.
 ## Configure
 
 Run `/narration` in a PI WEB session. Bare `/narration` opens the configuration
-menu; `/narrator` remains an alias.
+menu.
 
 - `/narration on` / `/narration off` — enable or disable globally.
 - `/narration model` — choose the dedicated summarization model.
@@ -76,7 +76,9 @@ metadata (`pi-web.session-ui-metadata`, never LLM context). One request is in
 flight per session, with a minimum interval, duplicate suppression, backoff, and
 abort-raced timeouts. Long tool output keeps both its head and its outcome tail,
 and the prompt tells the model that later failures or retries supersede earlier
-successful starts.
+successful starts. An unhandled failure triggers one latest-only retry if the
+next summary still repeats the old success. Throttled tool-progress updates keep
+long commands from looking idle.
 
 The PI WEB plugin polls the host's same-origin session list, reads the selected
 session and its tracked children, and renders the rows. Polling backs off when
@@ -87,9 +89,11 @@ the overlay stops updating until the plugin is adapted.
 ## Privacy and limits
 
 - The narration model receives a bounded digest that includes reasoning, tool
-  arguments, tool results, and user requests. With a cloud provider that content
-  leaves the machine; prefer a local model and avoid sessions whose tool output
-  contains secrets.
+  arguments, tool results, and user requests. Known credential shapes (API keys,
+  bearer tokens, private keys, URL passwords, JWTs, and secret assignments) are
+  redacted before provider calls, but redaction is best-effort; prefer a local
+  model and avoid sessions whose tool output contains secrets you would not
+  share.
 - Repeated metadata snapshots are deduplicated, oversized records are trimmed
   under PI WEB's 16 KiB cap, and error text contains provider body text with
   header lines removed.

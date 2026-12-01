@@ -49,11 +49,18 @@ test("a long tool result reaches the narration model with its failure tail", asy
   await emit("agent_start", { type: "agent_start" });
   await emit("message_start", { type: "message_start", message: { role: "user", content: "Start ComfyUI" } });
   await emit("tool_execution_start", { type: "tool_execution_start", toolName: "bash", args: { command: "start" } });
+  await emit("tool_execution_update", {
+    type: "tool_execution_update",
+    toolCallId: "call-1",
+    toolName: "bash",
+    args: { command: "start" },
+    partialResult: { content: [{ type: "text", text: "Progress: loading model files" }] },
+  });
   await emit("tool_execution_end", {
     type: "tool_execution_end",
     toolName: "bash",
     isError: true,
-    result: { content: [{ type: "text", text: `${"startup log ".repeat(400)}\nFATAL: listener exited with code 1` }] },
+    result: { content: [{ type: "text", text: `${"startup log ".repeat(400)}\napi_key=sk-live-secret-12345678\nFATAL: listener exited with code 1` }] },
   });
 
   await new Promise((resolve) => setTimeout(resolve, 1_600));
@@ -63,4 +70,7 @@ test("a long tool result reaches the narration model with its failure tail", asy
   assert.ok(prompts.length > 0, "model was called");
   assert.ok(prompts.some((prompt) => prompt.includes("FATAL: listener exited with code 1")), "prompt includes the failure tail");
   assert.ok(prompts.some((prompt) => prompt.includes("startup log")), "prompt keeps some leading context");
+  assert.ok(prompts.some((prompt) => prompt.includes("Progress: loading model files")), "prompt includes tool progress");
+  assert.ok(prompts.every((prompt) => !prompt.includes("sk-live-secret-12345678")), "prompt redacts the secret");
+  assert.ok(prompts.some((prompt) => prompt.includes("[redacted]")), "prompt marks redaction");
 });
