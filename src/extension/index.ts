@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { loadNarratorConfig, narrationConfigPath } from "./config.js";
@@ -572,9 +572,9 @@ export default function narrationExtension(pi: ExtensionAPI): void {
     state = undefined;
   });
 
-  pi.registerCommand("narrator", {
-    description: "Configure live activity narration (on|off|status|model|style|custom|interval)",
-    handler: async (args, commandCtx) => {
+  const narrationCommand = {
+    description: "Configure narration (on|off|status|model|style|custom|interval|budget|tokens|retrospective)",
+    handler: async (args: string, commandCtx: ExtensionCommandContext) => {
       const path = narrationConfigPath();
       let stored: NarratorConfig;
       try {
@@ -630,6 +630,23 @@ export default function narrationExtension(pi: ExtensionAPI): void {
         await save({ style: "custom", customInstructions: instructions });
         await show(instructions === "" ? "Custom style selected; using the default prompt." : "Custom narration instructions saved.");
       };
+      const editNumber = async (
+        key: "inputTokenBudget" | "liveOutputTokens" | "retrospectiveOutputTokens",
+        label: string,
+        fallback: number,
+        minimum: number,
+        maximum: number,
+      ): Promise<void> => {
+        const current = resolveNarratorConfig(stored)[key];
+        const raw = await commandCtx.ui.input(label, String(current ?? fallback), {});
+        if (raw === undefined || raw.trim() === "") return;
+        const parsed = Math.round(Number(raw));
+        if (!Number.isFinite(parsed)) {
+          await show(`Enter a whole number between ${String(minimum)} and ${String(maximum)}.`);
+          return;
+        }
+        await save({ [key]: Math.min(maximum, Math.max(minimum, parsed)) } as NarratorConfig);
+      };
 
       const trimmed = args.trim().toLowerCase();
       if (trimmed === "on" || trimmed === "off") {
@@ -661,12 +678,30 @@ export default function narrationExtension(pi: ExtensionAPI): void {
         if (Number.isFinite(seconds) && seconds >= 1) await save({ minIntervalMs: Math.round(seconds * 1_000) });
         return;
       }
+      if (trimmed === "budget") {
+        await editNumber("inputTokenBudget", "Input activity budget in tokens (256–32768)", 4_096, 256, 32_768);
+        return;
+      }
+      if (trimmed === "tokens") {
+        await editNumber("liveOutputTokens", "Maximum live summary tokens (16–512)", 64, 16, 512);
+        return;
+      }
+      if (trimmed === "retro-tokens") {
+        await editNumber("retrospectiveOutputTokens", "Maximum retrospective tokens (64–4096)", 256, 64, 4_096);
+        return;
+      }
+      if (trimmed === "retrospective") {
+        const enabled = resolveNarratorConfig(stored).retrospectiveEnabled;
+        await save({ retrospectiveEnabled: !enabled });
+        await show(`Retrospectives ${enabled ? "disabled" : "enabled"}.`);
+        return;
+      }
       if (trimmed === "" || trimmed === "config" || trimmed === "settings") {
         for (;;) {
           const resolved = resolveNarratorConfig(stored);
           const choice = await commandCtx.ui.select(
             `Narration is ${resolved.enabled ? "enabled" : "disabled"} (${resolved.provider ?? "no model"}/${resolved.modelId ?? ""}).`,
-            ["Enable / disable", "Choose model", "Style", "Custom instructions", "Interval", "Status", "Close"],
+            ["Enable / disable", "Choose model", "Style", "Custom instructions", "Interval", "Input budget", "Live summary tokens", "Retrospectives", "Retrospective tokens", "Status", "Close"],
           );
           if (choice === undefined || choice === "Close") return;
           if (choice === "Enable / disable") await save({ enabled: !resolveNarratorConfig(stored).enabled });
@@ -680,10 +715,17 @@ export default function narrationExtension(pi: ExtensionAPI): void {
             const value = await commandCtx.ui.input("Minimum seconds between summaries", "3", {});
             const seconds = Number(value);
             if (Number.isFinite(seconds) && seconds >= 1) await save({ minIntervalMs: Math.round(seconds * 1_000) });
-          } else if (choice === "Status") await show(statusText());
+          } else if (choice === "Input budget") await editNumber("inputTokenBudget", "Input activity budget in tokens (256–32768)", 4_096, 256, 32_768);
+          else if (choice === "Live summary tokens") await editNumber("liveOutputTokens", "Maximum live summary tokens (16–512)", 64, 16, 512);
+          else if (choice === "Retrospectives") await save({ retrospectiveEnabled: !resolved.retrospectiveEnabled });
+          else if (choice === "Retrospective tokens") await editNumber("retrospectiveOutputTokens", "Maximum retrospective tokens (64–4096)", 256, 64, 4_096);
+          else if (choice === "Status") await show(statusText());
         }
       }
-      await show("Usage: /narrator [on|off|status|model|style|custom|interval]");
+      await show("Usage: /narration [on|off|status|model|style|custom|interval|budget|tokens|retrospective|retro-tokens] (alias: /narrator)");
     },
-  });
+  };
+  pi.registerCommand("narration", narrationCommand);
+  // Compatibility alias: hosts with a native narrator command do not forward it to extensions.
+  pi.registerCommand("narrator", narrationCommand);
 }

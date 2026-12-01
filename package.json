@@ -1,6 +1,6 @@
 {
   "name": "@daguava/pi-narration",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Summarizes agent thinking traces and live activity into one-line narration for Pi and PI WEB: reasoning summaries, subagent activity, timers, and retrospectives.",
   "type": "module",
   "license": "MIT",

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3 - 2026-12-01
+
+### Changed
+
+- `/narration` is now the primary command; `/narrator` remains a compatibility
+  alias. This avoids collisions with host-native narrator commands.
+- Bare `/narration` exposes the complete portable settings menu: enablement,
+  model, style, custom instructions, interval, input budget, live summary tokens,
+  retrospectives, retrospective tokens, and status.
+
 ## 0.1.2 - 2026-11-30
 
 ### Fixed
@@ -24,7 +34,7 @@
 - Discovery tags for thinking traces, reasoning summaries, agent activity,
   subagent narration, and agent monitoring.
 
-### Changed
+### Messaging
 
 - Package description and README lead with “thinking traces and live activity”
   language.

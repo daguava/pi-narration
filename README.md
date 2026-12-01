@@ -47,21 +47,25 @@ once. For a local checkout: `pi install /path/to/pi-narration`.
 
 ## Configure
 
-Run `/narrator` in a PI WEB session. On PI WEB builds that include the narration
-settings bridge, **Settings → Narration** edits the same plugin config file:
+Run `/narration` in a PI WEB session. Bare `/narration` opens the configuration
+menu; `/narrator` remains an alias.
 
-- `/narrator on` / `/narrator off` — enable or disable globally.
-- `/narrator model` — choose the dedicated summarization model.
-- `/narrator style` — `minimal`, `descriptive`, `insightful`,
+- `/narration on` / `/narration off` — enable or disable globally.
+- `/narration model` — choose the dedicated summarization model.
+- `/narration style` — `minimal`, `descriptive`, `insightful`,
   `conversational`, `custom`; `custom` opens the instruction prompt.
-- `/narrator custom` — edit custom style instructions.
-- `/narrator interval` — seconds between summaries (minimum 1).
-- `/narrator status` — counters, latency, and last error.
+- `/narration custom` — edit custom style instructions.
+- `/narration interval` — seconds between summaries (minimum 1).
+- `/narration budget` — input activity budget in tokens.
+- `/narration tokens` — maximum live summary tokens.
+- `/narration retrospective` — toggle completion retrospectives.
+- `/narration retro-tokens` — maximum retrospective tokens.
+- `/narration status` — counters, latency, and last error.
 
 Settings live in `<pi-agent-dir>/narration/config.json` and apply without
-restarting a session; the settings bridge and `/narrator` write that same file.
-Narration stays off until a model is selected. The narration model is separate
-from the session's primary model.
+restarting a session. There is no PI WEB settings panel dependency; the command
+writes the file directly. Narration stays off until a model is selected. The
+narration model is separate from the session's primary model.
 
 ## How it works
 
@@ -91,7 +95,7 @@ the overlay stops updating until the plugin is adapted.
   header lines removed.
 - Retrospectives run asynchronously after a turn settles and never delay the
   final answer.
-- There is no separate diagnostics panel; `/narrator status` exposes counters,
+- There is no separate diagnostics panel; `/narration status` exposes counters,
   latency, and the last error.
 
 ## Requirements
