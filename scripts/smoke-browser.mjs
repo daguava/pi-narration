@@ -21,16 +21,16 @@ const parentPath = "/s/p/session.jsonl";
 const sessionsFor = (id) => {
   const now = Date.now();
   if (id === "parent-1") return [
-    { id: "parent-1", path: parentPath, metadata: record({ sessionId: "parent-1", name: "Parent", subagent: false, status: "active", summary: "Parsing the config loader", summaryAt: now, startedAt: now - 5_000, retrospectiveState: "none" }) },
+    { id: "parent-1", path: parentPath, metadata: record({ sessionId: "parent-1", name: "Parent", subagent: false, status: "active", summary: "**Parsing** the `config` loader", summaryAt: now, startedAt: now - 5_000, retrospectiveState: "none" }) },
     // Trailing separator must still match the host-normalized parent path.
-    { id: "child-1", path: "/s/c/session.jsonl", parentSessionPath: `${parentPath}/`, agentSubsession: true, metadata: record({ sessionId: "child-1", name: "Helper", subagent: true, status: "complete", summary: "Found two stale imports", summaryAt: now, startedAt: now - 4_000, completedAt: now - 2_000, retrospectiveState: "none" }) },
+    { id: "child-1", path: "/s/c/session.jsonl", parentSessionPath: `${parentPath}/`, agentSubsession: true, metadata: record({ sessionId: "child-1", name: "Helper", subagent: true, status: "complete", summary: "Found **two** stale imports", summaryAt: now, startedAt: now - 4_000, completedAt: now - 2_000, retrospectiveState: "none" }) },
     // A fork has the parent path but is not an agent subsession.
     { id: "fork-1", path: "/s/f/session.jsonl", parentSessionPath: parentPath, metadata: record({ sessionId: "fork-1", name: "Fork", subagent: false, status: "complete", summary: "Forked conversation", summaryAt: now, startedAt: now - 3_000, completedAt: now - 1_000, retrospectiveState: "none" }) },
     // A retrospective-only child must not render a blank row in the parent view.
     { id: "child-2", path: "/s/c2/session.jsonl", parentSessionPath: parentPath, agentSubsession: true, metadata: record({ sessionId: "child-2", name: "Retro", subagent: true, status: "complete", startedAt: now - 3_000, completedAt: now - 1_000, retrospective: "Only a retrospective", retrospectiveState: "ready" }) },
   ];
   if (id === "parent-2") return [
-    { id: "parent-2", path: "/s/p2/session.jsonl", metadata: record({ sessionId: "parent-2", name: "Second", subagent: false, status: "active", summary: "Reading the session routes", summaryAt: now, startedAt: now - 2_000, retrospectiveState: "none" }, "exec-2") },
+    { id: "parent-2", path: "/s/p2/session.jsonl", metadata: record({ sessionId: "parent-2", name: "Second", subagent: false, status: "active", summary: "Reading the **session** routes", summaryAt: now, startedAt: now - 2_000, retrospectiveState: "none" }, "exec-2") },
   ];
   return [{ id, path: "/s/bad/session.jsonl", metadata: { "pi-narration": { v: 1, sessionId: id, executionId: "bad", updatedAt: now, agent: { sessionId: id, status: "nonsense" } } } }];
 };
@@ -72,6 +72,10 @@ const snapshotUi = () => {
     texts: rows.map((row) => row.querySelector(".text")?.textContent ?? ""),
     checks: rows.map((row) => row.querySelector(".check")?.textContent ?? null),
     shimmer: rows.map((row) => row.querySelector(".text")?.classList.contains("shimmer") ?? null),
+    strong: rows.map((row) => row.querySelector(".text strong")?.textContent ?? null),
+    code: rows.map((row) => row.querySelector(".text code")?.textContent ?? null),
+    title: rows.map((row) => row.querySelector(".text")?.title ?? ""),
+    unsafe: host.shadowRoot.querySelectorAll("a, img, script").length,
   };
 };
 
@@ -99,7 +103,9 @@ console.log(JSON.stringify(summary, null, 1));
 const ok = initial.rows === 2
   && initial.texts[0] === "Parsing the config loader"
   && initial.texts[1] === "Found two stale imports"
-  && afterSwitch.texts[0] === "Reading the session routes"
+  && initial.strong[0] === "Parsing" && initial.code[0] === "config"
+  && initial.title[0] === "Parsing the config loader" && initial.unsafe === 0
+  && afterSwitch.texts[0] === "Reading the session routes" && afterSwitch.strong[0] === "session"
   && summary.switchRepolled && summary.malformedIgnored
   && summary.disposed && summary.marginRestored;
 if (!ok) process.exit(1);

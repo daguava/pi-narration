@@ -123,7 +123,7 @@ export function cleanNarrationText(value: string, maxLength: number): string | u
     .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu, " ")
     .replace(/\s+/gu, " ")
     .trim()
-    .replace(/^["'`]+|["'`]+$/gu, "")
+    .replace(/^["']+|["']+$/gu, "")
     .trim();
   if (text === "") return undefined;
   const clipped = text.length <= maxLength ? text : `${text.slice(0, maxLength).replace(/[\s,;:.]+$/u, "")}…`;

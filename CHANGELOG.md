@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.4 - 2026-12-01
+
+### Formatting support
+
+- Restricted inline formatting in narration rows: **bold**, *italic*, `code`,
+  and ~~strikethrough~~. Raw HTML, links, images, headings, and block Markdown
+  remain literal text.
+- A compact inline renderer builds DOM text nodes only; hover titles use plain,
+  marker-free text.
+
+### Prompt and cleanup
+
+- The live and retrospective prompts allow sparse inline formatting.
+- Summary cleanup no longer strips leading or trailing inline-code backticks.
+
 ## 0.1.3 - 2026-12-01
 
 ### Added

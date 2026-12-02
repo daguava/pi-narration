@@ -4,6 +4,7 @@ import type {
 import {
   NARRATION_NAMESPACE, NARRATION_METADATA_VERSION, type NarrationMetadataRecord, type NarrationRow,
 } from "../shared/narration.js";
+import { plainNarrationText, renderInlineMarkdown } from "./markdown.js";
 
 const POLL_ACTIVE_MS = 1_000;
 const POLL_IDLE_MS = 4_000;
@@ -33,6 +34,11 @@ const STYLE = `
 .text { max-height: 36px; min-width: 0; display: -webkit-box; overflow: hidden; text-overflow: ellipsis; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; text-align: center; unicode-bidi: plaintext; color: var(--pi-text-secondary, #b9c0c7); }
 .text.retro { white-space: pre-wrap; -webkit-line-clamp: 6; max-height: 108px; }
+.text strong { font-weight: 600; }
+.text em { font-style: italic; }
+.text del { text-decoration: line-through; color: var(--pi-muted, #6b7280); }
+.text code { font-family: var(--pi-mono, ui-monospace, SFMono-Regular, monospace); font-size: 0.92em; padding: 0 3px; border-radius: 3px;
+  background: color-mix(in srgb, var(--pi-border-muted, var(--pi-border, #333)) 55%, transparent); }
 .text.shimmer { animation: breathe 2.4s ease-in-out infinite; }
 .elapsed { flex: 0 0 auto; min-width: 34px; text-align: right; color: var(--pi-dim, #6b7280); font-size: 11px; font-variant-numeric: tabular-nums; }
 .mark { flex: 0 0 14px; display: flex; justify-content: center; line-height: 1; }
@@ -357,8 +363,8 @@ class NarrationOverlay {
       view.stamp = stamp;
       if (view.name.textContent !== name) view.name.textContent = name;
       view.name.title = name === "" ? row.name : name;
-      if (view.text.textContent !== text) view.text.textContent = text;
-      view.text.title = text;
+      renderInlineMarkdown(view.text, text);
+      view.text.title = plainNarrationText(text);
       view.text.classList.toggle("shimmer", active);
       view.text.classList.toggle("retro", retro !== undefined);
       view.slot.style.height = retro === undefined ? "36px" : "auto";

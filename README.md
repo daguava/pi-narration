@@ -34,6 +34,8 @@ don't appear in the parent's overlay.
   and never covers the composer or the green activity indicator.
 - Active rows shimmer; completed rows show their last summary. Reduced-motion
   preferences disable animation.
+- Summaries may use inline **bold**, *italic*, `code`, and ~~strikethrough~~.
+  Links, images, raw HTML, headings, and block formatting remain literal text.
 - Rows remain visible in and out of quiet mode.
 
 ## Install
