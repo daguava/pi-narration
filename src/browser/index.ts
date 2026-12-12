@@ -15,6 +15,7 @@ const DOCK_GAP = 6;
 const DOCK_BAND = 18;
 const INDICATOR_PROBE_MS = 5_000;
 const FALLBACK_COMPOSER = 120;
+const DONE_STRIP_KEY = "__done-strip__";
 
 const STYLE = `
 :host { all: initial; position: fixed; left: 0; right: 0; z-index: 40; display: flex; justify-content: center; pointer-events: none; }
@@ -44,6 +45,11 @@ const STYLE = `
 .mark { flex: 0 0 14px; display: flex; justify-content: center; line-height: 1; }
 .check { color: var(--pi-success, #008c82); }
 .end { color: var(--pi-muted, #6b7280); }
+/* Completed subagents collapse into one muted strip; names carry the detail in the tooltip. */
+.row.done-strip { background: transparent; }
+.row.done-strip .name, .row.done-strip .elapsed { display: none; }
+.row.done-strip .slot { height: auto; justify-content: flex-start; }
+.row.done-strip .text { -webkit-line-clamp: 1; max-height: 18px; text-align: left; color: var(--pi-muted, #6b7280); font-size: 10px; }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .text.shimmer { color: transparent; background-image: linear-gradient(100deg, var(--pi-text-secondary, #b9c0c7) 20%, var(--pi-text, #e6edf3) 45%, var(--pi-text-secondary, #b9c0c7) 70%);
     background-position: 130% 0; background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; animation: shine 2.4s linear infinite; }
@@ -309,12 +315,21 @@ class NarrationOverlay {
     this.list.classList.toggle("has-subagents", this.hasSubagents);
     const keep = new Set(visible.map((row) => row.sessionId));
     for (const [sessionId, view] of this.views) {
-      if (keep.has(sessionId)) continue;
+      if (keep.has(sessionId) || sessionId === DONE_STRIP_KEY) continue;
       view.root.remove();
       this.views.delete(sessionId);
     }
+    // Main row, then active children, then failed/cancelled children; completed children
+    // collapse into a single muted strip at the bottom so finished work stops stacking.
+    const children = visible.filter((row) => row.sessionId !== this.selectedSessionId);
+    const orderedRows = [
+      ...visible.filter((row) => row.sessionId === this.selectedSessionId),
+      ...children.filter((row) => row.status === "active"),
+      ...children.filter((row) => row.status === "failed" || row.status === "cancelled"),
+    ];
+    const doneChildren = children.filter((row) => row.status === "complete");
     const ordered: RowView[] = [];
-    for (const row of visible) {
+    for (const row of orderedRows) {
       let view = this.views.get(row.sessionId);
       if (view === undefined) {
         view = this.createRow();
@@ -322,6 +337,14 @@ class NarrationOverlay {
       }
       ordered.push(view);
       this.renderRow(row, view);
+    }
+    if (doneChildren.length > 0) ordered.push(this.renderDoneStrip(doneChildren));
+    else {
+      const strip = this.views.get(DONE_STRIP_KEY);
+      if (strip !== undefined) {
+        strip.root.remove();
+        this.views.delete(DONE_STRIP_KEY);
+      }
     }
     // Only touch DOM order when it changed: replaceChildren restarts CSS animations.
     const current = [...this.list.children];
@@ -371,6 +394,36 @@ class NarrationOverlay {
       this.renderStatus(row, view);
     }
     this.renderTimer(row, view);
+  }
+
+  private renderDoneStrip(done: readonly NarrationRow[]): RowView {
+    let view = this.views.get(DONE_STRIP_KEY);
+    if (view === undefined) {
+      view = this.createRow();
+      view.root.classList.add("done-strip");
+      this.views.set(DONE_STRIP_KEY, view);
+    }
+    const stamp = done.map((row) => `${row.name}|${row.summary ?? ""}`).join(";");
+    if (view.stamp !== stamp) {
+      view.stamp = stamp;
+      // Names are plain text; their final summaries live in the tooltip.
+      view.text.textContent = done.map((row) => row.name).join(", ");
+      const title = done.map((row) => {
+        const summary = plainNarrationText(row.summary ?? "");
+        return summary === "" ? row.name : `${row.name} — ${summary}`;
+      }).join("; ");
+      view.root.title = title;
+      view.text.title = title;
+      view.text.classList.remove("shimmer", "retro");
+      view.slot.style.height = "auto";
+      const check = document.createElement("span");
+      check.className = "check";
+      check.textContent = "✓";
+      check.setAttribute("role", "img");
+      check.setAttribute("aria-label", `${String(done.length)} subagents completed`);
+      view.mark.replaceChildren(check);
+    }
+    return view;
   }
 
   private renderStatus(row: NarrationRow, view: RowView): void {

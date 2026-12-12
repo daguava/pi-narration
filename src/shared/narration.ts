@@ -42,7 +42,7 @@ export const NARRATOR_DEFAULTS = {
   minIntervalMs: 3_000,
   style: "insightful" as NarratorStyle,
   inputTokenBudget: 4_096,
-  liveOutputTokens: 64,
+  liveOutputTokens: 96,
   retrospectiveEnabled: true,
   retrospectiveOutputTokens: 256,
 };
@@ -114,7 +114,7 @@ export interface NarrationMetadataRecord {
 }
 
 export const NARRATION_MAX_SUMMARY_LENGTH = 400;
-export const NARRATION_LIVE_MAX_WORDS = 24;
+export const NARRATION_LIVE_MAX_WORDS = 30;
 
 /** Safe one-line text: control, bidi and zero-width formatting characters stripped. */
 export function cleanNarrationText(value: string, maxLength: number): string | undefined {

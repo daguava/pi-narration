@@ -20,6 +20,7 @@ const KIND_LABEL = {
 /** Bounded rolling activity; relative stamps stay stable so provider prefix caching can hit. */
 export class NarrationBuffer {
     entries = [];
+    pushed = 0;
     retained = 0;
     startedAt = Date.now();
     lastActivityAt = Date.now();
@@ -35,6 +36,7 @@ export class NarrationBuffer {
     }
     reset(startedAt, inputTokenBudget) {
         this.entries = [];
+        this.pushed = 0;
         this.retained = 0;
         this.startedAt = startedAt;
         this.lastActivityAt = startedAt;
@@ -57,6 +59,35 @@ export class NarrationBuffer {
     /** Latest entries only, for a freshness retry that must not repeat stale context. */
     recentDigest(maxEntries = 8) {
         return this.entries.slice(-maxEntries).map((entry) => this.describe(entry)).join("\n");
+    }
+    /**
+     * Live-summary digest: walk backward from the newest entry so a "what is happening
+     * right now" summary never spends budget on old history. Honors the token budget.
+     */
+    liveDigest(maxEntries = 10) {
+        const maxChars = Math.max(1, Math.floor(this.budgetTokens * CHARS_PER_TOKEN));
+        const picked = [];
+        let chars = 0;
+        for (let index = this.entries.length - 1; index >= 0 && picked.length < maxEntries; index -= 1) {
+            const entry = this.entries[index];
+            if (entry === undefined)
+                break;
+            const text = this.describe(entry);
+            if (chars + text.length > maxChars && picked.length > 0)
+                break;
+            picked.unshift(entry);
+            chars += text.length;
+        }
+        return picked.map((entry) => this.describe(entry)).join("\n");
+    }
+    /** Monotonic entry counter used to gate duplicates on real new activity. */
+    signalWatermark() {
+        return this.pushed;
+    }
+    /** True when completed tools, statuses, steering, or subagent events arrived after the mark. */
+    hasNewSignalSince(mark) {
+        return this.entries.some((entry) => (entry.seq ?? 0) > mark
+            && (entry.kind === "toolEnd" || entry.kind === "status" || entry.kind === "steering" || entry.kind === "subagent"));
     }
     inputHash() {
         let hash = 0x811c9dc5;
@@ -86,16 +117,16 @@ export class NarrationBuffer {
     }
     appendToolStart(name, args, at) {
         const detail = args === "" ? name : `${name}: ${args}`;
-        this.append({ kind: "toolStart", text: clip(detail, CLIPS.toolArgs), at });
+        this.append({ kind: "toolStart", tool: name, text: clip(detail, CLIPS.toolArgs), at });
     }
     appendToolProgress(name, text, at) {
         const detail = text === "" ? `${name}: working` : `${name}: ${text}`;
-        this.append({ kind: "toolProgress", text: clipHeadTail(detail, CLIPS.toolResult), at });
+        this.append({ kind: "toolProgress", tool: name, text: clipHeadTail(detail, CLIPS.toolResult), at });
     }
     appendToolEnd(name, result, status, at) {
         const detail = result === "" ? `${name} (${status})` : `${name} (${status}): ${result}`;
         // Keep the tail: long tool output often puts the failure or final status there.
-        this.append({ kind: "toolEnd", text: clipHeadTail(detail, CLIPS.toolResult), at });
+        this.append({ kind: "toolEnd", tool: name, error: status === "error", text: clipHeadTail(detail, CLIPS.toolResult), at });
     }
     appendSubagent(text, at) {
         this.append({ kind: "subagent", text: clip(text, CLIPS.user), at });
@@ -107,6 +138,8 @@ export class NarrationBuffer {
         this.lastActivityAt = Math.max(this.lastActivityAt, at);
     }
     append(entry) {
+        entry.seq = this.pushed;
+        this.pushed += 1;
         this.entries.push(entry);
         this.retained += entry.text.length;
         this.lastActivityAt = Math.max(this.lastActivityAt, entry.at);

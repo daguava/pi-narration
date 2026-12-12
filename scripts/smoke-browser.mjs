@@ -75,6 +75,8 @@ const snapshotUi = () => {
     strong: rows.map((row) => row.querySelector(".text strong")?.textContent ?? null),
     code: rows.map((row) => row.querySelector(".text code")?.textContent ?? null),
     title: rows.map((row) => row.querySelector(".text")?.title ?? ""),
+    strip: rows.map((row) => row.classList.contains("done-strip")),
+    rowTitle: rows.map((row) => row.title ?? ""),
     unsafe: host.shadowRoot.querySelectorAll("a, img, script").length,
   };
 };
@@ -102,9 +104,14 @@ summary.marginRestored = composer.style.marginTop === "";
 console.log(JSON.stringify(summary, null, 1));
 const ok = initial.rows === 2
   && initial.texts[0] === "Parsing the config loader"
-  && initial.texts[1] === "Found two stale imports"
+  // The completed child collapses into the bottom strip: names only, summary in the tooltip.
+  && initial.strip[1] === true
+  && initial.texts[1] === "Helper"
+  && initial.checks[1] === "✓"
+  && initial.rowTitle[1].includes("Found two stale imports")
   && initial.strong[0] === "Parsing" && initial.code[0] === "config"
   && initial.title[0] === "Parsing the config loader" && initial.unsafe === 0
+  && afterSwitch.rows === 1
   && afterSwitch.texts[0] === "Reading the session routes" && afterSwitch.strong[0] === "session"
   && summary.switchRepolled && summary.malformedIgnored
   && summary.disposed && summary.marginRestored;

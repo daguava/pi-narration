@@ -18,9 +18,12 @@ public session metadata and renders a named row beneath the parent. Children are
 matched through `parentSessionPath` and `agentSubsession`, so forks do not appear
 as subagents.
 
-Each child keeps its own status, timer, summary, and completion mark. Children
-are ordered by start time. A child's retrospective stays in the child's own view;
-the parent keeps the child's frozen live line until the parent finishes. Children
+Each child keeps its own status, timer, summary, and completion mark while it is
+active, failed, or cancelled; children are ordered by start time. Completed
+children collapse into a single muted strip at the bottom — their names joined
+by commas with one green check — and each name's last summary stays available in
+the strip's tooltip, so finished work stops stacking rows. A child's
+retrospective stays in the child's own view. Children
 are listed from the selected session's machine, so cross-machine child sessions
 don't appear in the parent's overlay.
 
@@ -30,6 +33,8 @@ don't appear in the parent's overlay.
 
 - One row per agent: name, one narration line, elapsed timer, and completion mark
   (green check for success, muted cross for failure or cancellation).
+- Completed subagents collapse into one muted strip of comma-separated names with
+  a single green check; hovering it shows each name's last summary.
 - The main-session row sits above the composer; the overlay reserves that space
   and never covers the composer or the green activity indicator.
 - Active rows shimmer; completed rows show their last summary. Reduced-motion

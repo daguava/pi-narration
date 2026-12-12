@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.5 - 2026-12-12
+
+### Narration quality
+
+- Live summaries now use a recency-first digest of the newest entries instead
+  of the full activity window, so they describe the last commands and their
+  outcomes rather than old history.
+- The user request moved to a clearly labeled background-goal slot ahead of
+  the activity digest, and the previous-summary anchor was removed from live
+  prompts; summaries no longer mirror the request.
+- Verb-first fragments: the prompt demands action-verb openers with worked
+  examples, and a conservative cleanup strips leaked "The agent/system/…"
+  subjects before publishing.
+- Output caps aligned: 25-word prompt target, 30-word clip, and a 96-token
+  default live budget, reducing mid-sentence truncation.
+- Tighter dedupe: a lower similarity threshold plus a changed-signal gate —
+  near-duplicates are suppressed only when no tool, status, steering, or
+  subagent event completed since the last summary.
+- Tool activity shows the extracted command instead of raw JSON arguments.
+
+### Overlay
+
+- Completed subagents collapse into a single muted strip at the bottom:
+  comma-separated names, one green check, and each name's last summary in the
+  tooltip. Active, failed, and cancelled children keep their own rows.
+- The strip uses slightly smaller text so more names fit on one line.
+
 ## 0.1.4 - 2026-12-01
 
 ### Formatting support

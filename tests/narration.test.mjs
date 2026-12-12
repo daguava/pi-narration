@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { clipHeadTail, redactSecrets } from "../dist/shared/narration.js";
 import { NarrationBuffer } from "../dist/extension/buffer.js";
 import { LIVE_SYSTEM_PROMPT, liveUserMessage } from "../dist/extension/prompts.js";
+import { stripSubjectOpener } from "../dist/extension/index.js";
 
 test("clipHeadTail keeps both the beginning and the outcome tail", () => {
   const value = `STARTUP-LOG ${"middle ".repeat(1_000)}FATAL listener missing`;
@@ -41,6 +42,16 @@ test("buffer trimming drops oldest entries, never the newest", () => {
 test("live prompt tells the model later activity supersedes earlier success", () => {
   assert.match(LIVE_SYSTEM_PROMPT, /final activity entries are the newest/u);
   assert.match(LIVE_SYSTEM_PROMPT, /supersedes an earlier successful start/u);
+  assert.match(LIVE_SYSTEM_PROMPT, /starts with an action verb/u);
+  assert.match(LIVE_SYSTEM_PROMPT, /Never open with/u);
+});
+
+test("stripSubjectOpener removes leaked boilerplate subjects", () => {
+  assert.equal(stripSubjectOpener("The agent is analyzing the logs."), "Analyzing the logs.");
+  assert.equal(stripSubjectOpener("The system confirmed the model loaded."), "Confirmed the model loaded.");
+  assert.equal(stripSubjectOpener("The latest state shows tests passing."), "Shows tests passing.");
+  assert.equal(stripSubjectOpener("Running the test suite."), "Running the test suite.");
+  assert.equal(stripSubjectOpener("The"), "The");
 });
 
 test("redactSecrets removes credential shapes without touching ordinary text", () => {
@@ -65,4 +76,44 @@ test("liveUserMessage redacts activity before it reaches the provider", () => {
   assert.ok(!message.includes("super-secret-value"));
   assert.ok(!message.includes("sk-live-secret-12345678"));
   assert.match(message, /\[redacted\]/u);
+});
+
+test("liveUserMessage puts the goal in a background slot and the digest last", () => {
+  const message = liveUserMessage({ digest: "[+30s] tool finished: bash: ls", userRequest: "Fix the build" });
+  assert.doesNotMatch(message, /Previous summary/u, "no previous-summary anchor");
+  assert.ok(message.indexOf("Background goal") < message.indexOf("Recent activity"), "goal comes first");
+  assert.ok(message.endsWith("bash: ls"), "digest holds the final position");
+  assert.match(message, /context only/u);
+});
+
+test("liveDigest keeps only the newest entries within the budget", () => {
+  const buffer = new NarrationBuffer({ startedAt: 1_000, inputTokenBudget: 4_096 });
+  for (let index = 0; index < 20; index += 1) buffer.appendToolEnd("bash", `step-${String(index)} done`, "ok", 1_000 + index);
+  const digest = buffer.liveDigest();
+  assert.match(digest, /step-19 done/u);
+  assert.ok(!digest.includes("step-5 done"), "old history excluded even when the budget would allow it");
+  assert.ok(digest.split("\n").length <= 10, "bounded to the newest entries");
+});
+
+test("liveDigest never returns an empty window while entries exist", () => {
+  const buffer = new NarrationBuffer({ startedAt: 1_000, inputTokenBudget: 256 });
+  buffer.appendToolEnd("bash", `result ${"x".repeat(2_000)}`, "ok", 1_000);
+  const digest = buffer.liveDigest();
+  assert.match(digest, /bash \(ok\)/u);
+  // A single entry that exceeds the budget is kept whole rather than dropped: the tail is newest.
+  assert.ok(digest.length <= 1_600, "bounded by the per-entry clip cap");
+});
+
+test("signal watermark gates duplicates on completed activity only", () => {
+  const buffer = new NarrationBuffer({ startedAt: 1_000, inputTokenBudget: 4_096 });
+  const mark = buffer.signalWatermark();
+  buffer.appendText("assistant chatter", 1_010);
+  buffer.appendReasoning("more reasoning", 1_011);
+  assert.equal(buffer.hasNewSignalSince(mark), false, "text and reasoning are not signals");
+  buffer.appendToolStart("bash", "ls", 1_012);
+  assert.equal(buffer.hasNewSignalSince(mark), false, "a tool starting is not a completed signal");
+  buffer.appendToolEnd("bash", "ok", "ok", 1_013);
+  assert.equal(buffer.hasNewSignalSince(mark), true, "a finished tool is a signal");
+  buffer.appendStatus("error: boom", 1_014);
+  assert.equal(buffer.hasNewSignalSince(buffer.signalWatermark()), false, "a fresh mark sees nothing new");
 });

@@ -47,6 +47,7 @@ interface AgentState {
   retrospectiveState: RetrospectiveState;
   lastUserRequest: string | undefined;
   buffer: NarrationBuffer;
+  lastSignalWatermark: number;
   dirty: boolean;
   lastPublishedAt: number;
   lastPublishedSignature: string | undefined;
@@ -154,7 +155,30 @@ function duplicate(previous: string | undefined, next: string): boolean {
   const left = normalize(previous);
   const right = normalize(next);
   if (left === "" || right === "") return false;
-  return left === right || jaccard(left, right) >= 0.85;
+  return left === right || jaccard(left, right) >= 0.7;
+}
+
+/**
+ * Strips a leaked subject opener ("The agent is analyzing…") so the line starts with
+ * its action verb. Conservative: only known boilerplate subjects and their auxiliaries.
+ */
+const SUBJECT_OPENER_RE = /^(?:the\s+)?(?:agent|system|session|assistant|user|repo|repository|latest\s+(?:state|update|activity|development|findings)|current\s+activity|recent\s+activity)(?:\s+(?:is|was|has|have|now|currently|just|appears|seems|remains))?\s+/iu;
+export function stripSubjectOpener(value: string): string {
+  const match = SUBJECT_OPENER_RE.exec(value);
+  if (match === null) return value;
+  const rest = value.slice(match[0].length);
+  if (rest === "") return value;
+  return `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
+}
+
+/** Prefer the actual command from tool args over the raw JSON blob. */
+function toolDetailText(toolName: string, args: unknown): string {
+  if (isRecord(args)) {
+    const command = args["command"];
+    if (typeof command === "string" && command.trim() !== "") return `${toolName}: ${command.trim().slice(0, 800)}`;
+  }
+  const text = valueText(args, 800);
+  return text === "" ? toolName : `${toolName}: ${text}`;
 }
 
 /** A success-shaped line is suspicious after an unhandled failure. */
@@ -281,6 +305,7 @@ export default function narrationExtension(pi: ExtensionAPI): void {
     state.retrospectiveState = "none";
     state.lastUserRequest = userRequest.slice(0, 1_200);
     state.lastSummarizedHash = undefined;
+    state.lastSignalWatermark = state.buffer.signalWatermark();
     state.consecutiveFailures = 0;
     state.backoffUntil = 0;
     state.failureSeq = 0;
@@ -335,8 +360,7 @@ export default function narrationExtension(pi: ExtensionAPI): void {
       const outcome = await generateNarrationText(ctx.modelRegistry, ref, {
         systemPrompt: liveSystemPrompt(config),
         userMessage: liveUserMessage({
-          digest: current.buffer.digest(),
-          ...(current.summary === undefined ? {} : { previousSummary: current.summary }),
+          digest: current.buffer.liveDigest(),
           ...(current.lastUserRequest === undefined ? {} : { userRequest: current.lastUserRequest }),
         }),
         maxTokens: config.liveOutputTokens,
@@ -350,14 +374,15 @@ export default function narrationExtension(pi: ExtensionAPI): void {
       current.consecutiveFailures = 0;
       current.backoffUntil = 0;
       current.lastSummarizedHash = hash;
-      const normalized = clipWords(cleanNarrationText(redactSecrets(outcome.text), NARRATION_MAX_SUMMARY_LENGTH), NARRATION_LIVE_MAX_WORDS);
-      if (normalized === undefined) {
+      const normalized = clipWords(stripSubjectOpener(cleanNarrationText(redactSecrets(outcome.text), NARRATION_MAX_SUMMARY_LENGTH) ?? ""), NARRATION_LIVE_MAX_WORDS);
+      const normalizedFinal = normalized === "" ? undefined : normalized;
+      if (normalizedFinal === undefined) {
         metrics.failed += 1;
         metrics.lastError = "Narration model returned no usable text";
         publish();
         return;
       }
-      let summary: string = normalized;
+      let summary: string = normalizedFinal;
       const isDuplicate = duplicate(current.summary, summary) || current.buffer.breadcrumbsList().some((breadcrumb) => duplicate(breadcrumb, summary));
       const staleRisk = current.failureSeq > current.handledFailureSeq && (isDuplicate || looksLikeStaleSuccess(summary));
       if (staleRisk) {
@@ -377,7 +402,8 @@ export default function narrationExtension(pi: ExtensionAPI): void {
         if (current.executionId !== executionId || state !== current) return;
         metrics.lastLatencyMs = Date.now() - started;
         current.lastSummarizedHash = retryHash;
-        const retrySummary = clipWords(cleanNarrationText(redactSecrets(retryOutcome.text), NARRATION_MAX_SUMMARY_LENGTH), NARRATION_LIVE_MAX_WORDS);
+        current.lastSignalWatermark = current.buffer.signalWatermark();
+        const retrySummary = clipWords(stripSubjectOpener(cleanNarrationText(redactSecrets(retryOutcome.text), NARRATION_MAX_SUMMARY_LENGTH) ?? ""), NARRATION_LIVE_MAX_WORDS) || undefined;
         const retryDuplicate = retrySummary !== undefined
           && (duplicate(current.summary, retrySummary) || current.buffer.breadcrumbsList().some((breadcrumb) => duplicate(breadcrumb, retrySummary)));
         summary = retrySummary !== undefined && !retryDuplicate && !looksLikeStaleSuccess(retrySummary)
@@ -385,7 +411,9 @@ export default function narrationExtension(pi: ExtensionAPI): void {
           : clipWords(cleanNarrationText(`${current.lastFailureLabel ?? "A failure"} — reviewing the failure.`, NARRATION_MAX_SUMMARY_LENGTH), NARRATION_LIVE_MAX_WORDS)
             ?? "A failure interrupted the latest step.";
         current.handledFailureSeq = retryFailureSeq;
-      } else if (isDuplicate) {
+      } else if (isDuplicate && !current.buffer.hasNewSignalSince(current.lastSignalWatermark)) {
+        // Paraphrase drift with no completed tool, status, or steering event since the
+        // last summary: real repetition, not progress. Suppress it.
         metrics.suppressedDuplicates += 1;
         publish();
         return;
@@ -394,6 +422,7 @@ export default function narrationExtension(pi: ExtensionAPI): void {
       }
       current.summary = summary;
       current.summaryAt = Date.now();
+      current.lastSignalWatermark = current.buffer.signalWatermark();
       current.buffer.recordBreadcrumb(summary);
       publish();
     } catch (error) {
@@ -505,6 +534,7 @@ export default function narrationExtension(pi: ExtensionAPI): void {
       retrospectiveState: "none",
       lastUserRequest: undefined,
       buffer: new NarrationBuffer({ startedAt: Date.now(), inputTokenBudget: config.inputTokenBudget }),
+      lastSignalWatermark: 0,
       dirty: false,
       lastPublishedAt: 0,
       lastPublishedSignature: undefined,
@@ -583,11 +613,11 @@ export default function narrationExtension(pi: ExtensionAPI): void {
   pi.on("tool_execution_start", (event) => {
     if (state === undefined) return;
     state.awaitingTurnPrompt = false;
-    const args = valueText(event.args, 800);
+    const detail = toolDetailText(event.toolName, event.args);
     if (event.toolName === "spawn_subsession" || event.toolName === "spawn_session") {
-      state.buffer.appendSubagent(args === "" ? `${event.toolName} started` : `${event.toolName}: ${args}`, Date.now());
+      state.buffer.appendSubagent(detail, Date.now());
     } else {
-      state.buffer.appendToolStart(event.toolName, args, Date.now());
+      state.buffer.appendToolStart(event.toolName, detail, Date.now());
     }
     state.dirty = true;
   });
@@ -758,7 +788,7 @@ export default function narrationExtension(pi: ExtensionAPI): void {
         return;
       }
       if (trimmed === "tokens") {
-        await editNumber("liveOutputTokens", "Maximum live summary tokens (16–512)", 64, 16, 512);
+        await editNumber("liveOutputTokens", "Maximum live summary tokens (16–512)", 96, 16, 512);
         return;
       }
       if (trimmed === "retro-tokens") {
@@ -791,7 +821,7 @@ export default function narrationExtension(pi: ExtensionAPI): void {
             const seconds = Number(value);
             if (Number.isFinite(seconds) && seconds >= 1) await save({ minIntervalMs: Math.round(seconds * 1_000) });
           } else if (choice === "Input budget") await editNumber("inputTokenBudget", "Input activity budget in tokens (256–32768)", 4_096, 256, 32_768);
-          else if (choice === "Live summary tokens") await editNumber("liveOutputTokens", "Maximum live summary tokens (16–512)", 64, 16, 512);
+          else if (choice === "Live summary tokens") await editNumber("liveOutputTokens", "Maximum live summary tokens (16–512)", 96, 16, 512);
           else if (choice === "Retrospectives") await save({ retrospectiveEnabled: !resolved.retrospectiveEnabled });
           else if (choice === "Retrospective tokens") await editNumber("retrospectiveOutputTokens", "Maximum retrospective tokens (64–4096)", 256, 64, 4_096);
           else if (choice === "Status") await show(statusText());
