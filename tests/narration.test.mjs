@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { clipHeadTail, redactSecrets } from "../dist/shared/narration.js";
 import { NarrationBuffer } from "../dist/extension/buffer.js";
 import { LIVE_SYSTEM_PROMPT, liveUserMessage } from "../dist/extension/prompts.js";
-import { stripSubjectOpener } from "../dist/extension/index.js";
+import { stripSubjectOpener, echoesExample } from "../dist/extension/index.js";
 
 test("clipHeadTail keeps both the beginning and the outcome tail", () => {
   const value = `STARTUP-LOG ${"middle ".repeat(1_000)}FATAL listener missing`;
@@ -52,6 +52,14 @@ test("stripSubjectOpener removes leaked boilerplate subjects", () => {
   assert.equal(stripSubjectOpener("The latest state shows tests passing."), "Shows tests passing.");
   assert.equal(stripSubjectOpener("Running the test suite."), "Running the test suite.");
   assert.equal(stripSubjectOpener("The"), "The");
+});
+
+test("echoesExample catches recited prompt examples", () => {
+  assert.equal(echoesExample("Found the cached result breaking retries."), true);
+  assert.equal(echoesExample("found the cached result breaking retries in judge.py"), true);
+  assert.equal(echoesExample("Bypassing the retry cache in judge.py."), true);
+  assert.equal(echoesExample("Reading the session routes and fixing the loader."), false);
+  assert.equal(echoesExample("The edit applied cleanly and tests pass."), false);
 });
 
 test("redactSecrets removes credential shapes without touching ordinary text", () => {

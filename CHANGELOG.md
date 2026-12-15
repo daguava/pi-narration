@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.6 - 2026-12-12
+
+### Fixes
+
+- Live summaries no longer recite the prompt's format examples: a "format
+  only" disclaimer joins the examples, and a deterministic echo guard retries
+  once with an anti-echo instruction, then discards a second recital instead
+  of publishing it.
+
 ## 0.1.5 - 2026-12-12
 
 ### Narration quality

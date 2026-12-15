@@ -139,6 +139,13 @@ function toolDetailText(toolName, args) {
     const text = valueText(args, 800);
     return text === "" ? toolName : `${toolName}: ${text}`;
 }
+/** Prompt examples the live model might recite instead of summarizing. */
+const LIVE_PROMPT_EXAMPLES = ["Bypassing the retry cache in judge.py.", "Found the cached result breaking retries."];
+const ANTI_ECHO_RETRY_PROMPT = "Your previous reply copied the format examples from the instructions. Describe the newest activity in your own words; never reuse example wording.";
+export function echoesExample(summary) {
+    const normalized = normalize(summary);
+    return LIVE_PROMPT_EXAMPLES.some((example) => jaccard(example, summary) >= 0.6 || normalized.includes(normalize(example).slice(0, 32)));
+}
 /** A success-shaped line is suspicious after an unhandled failure. */
 function looksLikeStaleSuccess(summary) {
     return /\b(started|running|success(?:fully)?|ready|listening|launched|startup)\b/iu.test(summary)
@@ -343,6 +350,32 @@ export default function narrationExtension(pi) {
                 return;
             }
             let summary = normalizedFinal;
+            if (echoesExample(summary)) {
+                // The model recited a prompt example; retry once with an anti-echo instruction,
+                // then discard rather than publish the recital.
+                const echoRetryOutcome = await generateNarrationText(ctx.modelRegistry, ref, {
+                    systemPrompt: `${liveSystemPrompt(config)}\n\n${ANTI_ECHO_RETRY_PROMPT}`,
+                    userMessage: liveUserMessage({
+                        digest: current.buffer.recentDigest(),
+                        ...(current.lastUserRequest === undefined ? {} : { userRequest: current.lastUserRequest }),
+                    }),
+                    maxTokens: config.liveOutputTokens,
+                    timeoutMs: REQUEST_TIMEOUT_MS,
+                    signal: controller.signal,
+                });
+                if (current.executionId !== executionId || state !== current)
+                    return;
+                metrics.lastLatencyMs = Date.now() - started;
+                current.lastSummarizedHash = current.buffer.inputHash();
+                const echoRetry = clipWords(stripSubjectOpener(cleanNarrationText(redactSecrets(echoRetryOutcome.text), NARRATION_MAX_SUMMARY_LENGTH) ?? ""), NARRATION_LIVE_MAX_WORDS) ?? "";
+                if (echoRetry === "" || echoesExample(echoRetry)) {
+                    metrics.failed += 1;
+                    metrics.lastError = "Narration model echoed prompt examples";
+                    publish();
+                    return;
+                }
+                summary = echoRetry;
+            }
             const isDuplicate = duplicate(current.summary, summary) || current.buffer.breadcrumbsList().some((breadcrumb) => duplicate(breadcrumb, summary));
             const staleRisk = current.failureSeq > current.handledFailureSeq && (isDuplicate || looksLikeStaleSuccess(summary));
             if (staleRisk) {
