@@ -16,6 +16,8 @@ const DOCK_BAND = 18;
 const INDICATOR_PROBE_MS = 5_000;
 const FALLBACK_COMPOSER = 120;
 const DONE_STRIP_KEY = "__done-strip__";
+// The end-of-work retrospective shows briefly, then yields to the last live line.
+const RETRO_AUTOHIDE_MS = 10_000;
 
 const STYLE = `
 :host { all: initial; position: fixed; left: 0; right: 0; z-index: 40; display: flex; justify-content: center; pointer-events: none; }
@@ -165,6 +167,7 @@ class NarrationOverlay {
   private readonly list: HTMLDivElement;
   private readonly views = new Map<string, RowView>();
   private rows: NarrationRow[] = [];
+  private readonly retroShownAt = new Map<string, number>();
   private hasSubagents = false;
   private selectedSessionId: string | undefined;
   private selection: PluginSelectionService | undefined;
@@ -377,7 +380,16 @@ class NarrationOverlay {
   private renderRow(row: NarrationRow, view: RowView): void {
     const active = row.status === "active";
     const ownThread = row.sessionId === this.selectedSessionId;
-    const retro = ownThread && !active && row.retrospectiveState === "ready" ? row.retrospective : undefined;
+    const retroEligible = ownThread && !active && row.retrospectiveState === "ready";
+    let retro = retroEligible ? row.retrospective : undefined;
+    if (retro !== undefined) {
+      // Show the retrospective once, then hide it after a short window.
+      const shownAt = this.retroShownAt.get(row.sessionId);
+      if (shownAt === undefined) this.retroShownAt.set(row.sessionId, Date.now());
+      else if (Date.now() - shownAt >= RETRO_AUTOHIDE_MS) retro = undefined;
+    } else {
+      this.retroShownAt.delete(row.sessionId);
+    }
     const text = retro ?? row.summary ?? "";
     // The main row labels its gutter only when a subagent gutter exists to match.
     const name = row.subagent ? row.name : this.hasSubagents ? "Main session" : "";
@@ -455,7 +467,14 @@ class NarrationOverlay {
     if (this.disposed) return;
     for (const row of this.rows) {
       const view = this.views.get(row.sessionId);
-      if (view !== undefined) this.renderTimer(row, view);
+      if (view === undefined) continue;
+      this.renderTimer(row, view);
+      // Re-render once a shown retrospective passes its auto-hide window; polling
+      // may have backed off to idle by then.
+      if (row.sessionId === this.selectedSessionId && row.status !== "active" && row.retrospectiveState === "ready") {
+        const shownAt = this.retroShownAt.get(row.sessionId);
+        if (shownAt !== undefined && Date.now() - shownAt >= RETRO_AUTOHIDE_MS) this.renderRow(row, view);
+      }
     }
     if (this.rows.some((row) => row.status === "active")) this.dock();
   }
@@ -473,6 +492,7 @@ class NarrationOverlay {
   private clearRows(): void {
     this.rows = [];
     this.views.clear();
+    this.retroShownAt.clear();
     this.list.replaceChildren();
     this.hide();
   }

@@ -41,6 +41,8 @@ don't appear in the parent's overlay.
   preferences disable animation.
 - Summaries may use inline **bold**, *italic*, `code`, and ~~strikethrough~~.
   Links, images, raw HTML, headings, and block formatting remain literal text.
+- The end-of-work retrospective shows for ten seconds, then the row reverts to
+  the last live summary line.
 - Rows remain visible in and out of quiet mode.
 
 ## Install

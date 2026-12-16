@@ -32,6 +32,9 @@ const sessionsFor = (id) => {
   if (id === "parent-2") return [
     { id: "parent-2", path: "/s/p2/session.jsonl", metadata: record({ sessionId: "parent-2", name: "Second", subagent: false, status: "active", summary: "Reading the **session** routes", summaryAt: now, startedAt: now - 2_000, retrospectiveState: "none" }, "exec-2") },
   ];
+  if (id === "parent-4") return [
+    { id: "parent-4", path: "/s/p4/session.jsonl", metadata: record({ sessionId: "parent-4", name: "Fourth", subagent: false, status: "complete", summary: "Final live line before the retro", summaryAt: now, startedAt: now - 9_000, completedAt: now - 4_000, retrospective: "Accomplished the migration and verified the schema.", retrospectiveState: "ready" }) },
+  ];
   return [{ id, path: "/s/bad/session.jsonl", metadata: { "pi-narration": { v: 1, sessionId: id, executionId: "bad", updatedAt: now, agent: { sessionId: id, status: "nonsense" } } } }];
 };
 globalThis.fetch = async (url, options) => {
@@ -91,11 +94,19 @@ const fetchAfterSwitch = fetchCount;
 switchTo("parent-3", "/s/bad");
 await new Promise((resolve) => setTimeout(resolve, 300));
 const malformedHidden = host.style.display === "none";
+// The retrospective shows for ~10s, then the row reverts to the last live line.
+switchTo("parent-4", "/s/p4");
+await new Promise((resolve) => setTimeout(resolve, 1_400));
+const retroShown = snapshotUi().texts[0] ?? "";
+await new Promise((resolve) => setTimeout(resolve, 11_000));
+const retroHidden = snapshotUi().texts[0] ?? "";
 const summary = {
   initial,
   afterSwitch,
   switchRepolled: fetchAfterSwitch > fetchAtSwitch,
   malformedIgnored: malformedHidden,
+  retroShown,
+  retroHidden,
   composerMargin: composer.style.marginTop,
 };
 await result.dispose();
@@ -114,5 +125,7 @@ const ok = initial.rows === 2
   && afterSwitch.rows === 1
   && afterSwitch.texts[0] === "Reading the session routes" && afterSwitch.strong[0] === "session"
   && summary.switchRepolled && summary.malformedIgnored
+  && summary.retroShown === "Accomplished the migration and verified the schema."
+  && summary.retroHidden === "Final live line before the retro"
   && summary.disposed && summary.marginRestored;
 if (!ok) process.exit(1);
